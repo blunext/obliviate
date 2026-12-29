@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -61,6 +62,12 @@ func ProcessTemplate(config *config.Configuration, publicKey string) http.Handle
 	}
 }
 
+// countryCode returns the visitor's country for statistics. CF-IPCountry does not reach the app through the
+// Cloudflare Worker proxy, so the Worker sends the country in X-Country.
+func countryCode(r *http.Request) string {
+	return cmp.Or(r.Header.Get("CF-IPCountry"), r.Header.Get("X-Country"))
+}
+
 func Save(app *app.App) http.HandlerFunc {
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +100,7 @@ func Save(app *app.App) http.HandlerFunc {
 			finishRequestWithErr(ctx, w, fmt.Sprintf("CostFactor is out of range = %d", data.CostFactor), http.StatusBadRequest, app.Config.ProdEnv)
 		default:
 			ctx := context.WithValue(ctx, config.AcceptLanguage, r.Header.Get("Accept-Language"))
-			ctx = context.WithValue(ctx, config.CountryCode, r.Header.Get("CF-IPCountry"))
+			ctx = context.WithValue(ctx, config.CountryCode, countryCode(r))
 			err = app.ProcessSave(ctx, data)
 			if err != nil {
 				finishRequestWithErr(ctx, w, fmt.Sprintf("Cannot process input message, err: %v", err), http.StatusBadRequest, app.Config.ProdEnv)

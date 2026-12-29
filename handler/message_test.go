@@ -2,6 +2,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -575,4 +576,46 @@ func TestHandlers_BodyClosing(t *testing.T) {
 			Save(testApp).ServeHTTP(rr, req)
 		})
 	})
+}
+
+func TestSaveHandler_Country(t *testing.T) {
+	tests := []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"directly from Cloudflare", map[string]string{"CF-IPCountry": "PL"}, "PL"},
+		{"through the Worker", map[string]string{"X-Country": "DE"}, "DE"},
+		{"CF-IPCountry wins", map[string]string{"CF-IPCountry": "PL", "X-Country": "DE"}, "PL"},
+		{"no header", nil, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conf := &config.Configuration{DefaultDurationTime: time.Hour}
+			db := mock.StorageMock()
+			keys, err := crypt.NewKeys(db, conf, rsa.NewMockAlgorithm(), true)
+			require.NoError(t, err)
+
+			body, err := json.Marshal(webModels.SaveRequest{
+				Message:           []byte("x"),
+				TransmissionNonce: make([]byte, 24),
+				Hash:              "country",
+				PublicKey:         make([]byte, 32),
+			})
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, "/save", bytes.NewReader(body))
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
+
+			rr := httptest.NewRecorder()
+			Save(app.NewApp(db, conf, keys)).ServeHTTP(rr, req)
+			require.Equal(t, http.StatusOK, rr.Code)
+
+			saved, err := db.ReadMessage(context.Background(), "country", 10)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, saved.Country)
+		})
+	}
 }
