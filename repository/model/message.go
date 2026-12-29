@@ -1,8 +1,12 @@
 package model
 
 import (
+	"errors"
 	"time"
 )
+
+// ErrMessageExists is returned when a message with the same key is already stored.
+var ErrMessageExists = errors.New("message already exists")
 
 type MessageType struct {
 	Txt        []byte    `firestore:"txt"`

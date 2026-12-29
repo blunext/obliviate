@@ -40,7 +40,7 @@ func (s *App) ProcessSave(ctx context.Context, request webModels.SaveRequest) er
 
 	err := s.db.SaveMessage(ctx, messageDataModel)
 	if err != nil {
-		return fmt.Errorf("cannot save message, err: %v", err)
+		return fmt.Errorf("cannot save message, err: %w", err)
 	}
 
 	// synchronous: Cloud Run throttles the CPU once the response is sent

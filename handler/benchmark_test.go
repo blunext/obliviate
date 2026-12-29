@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -48,10 +49,15 @@ func BenchmarkSaveHandler(b *testing.B) {
 		Time:              100,
 		CostFactor:        15,
 	}
-	bodyBytes, _ := json.Marshal(reqBody)
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
+		b.StopTimer()
+		// a message is never overwritten, so each save needs its own hash
+		reqBody.Hash = testHash(strconv.Itoa(i))
+		bodyBytes, _ := json.Marshal(reqBody)
+		b.StartTimer()
+
 		req := httptest.NewRequest("POST", "/save", bytes.NewReader(bodyBytes))
 		w := httptest.NewRecorder()
 		handlerFunc.ServeHTTP(w, req)

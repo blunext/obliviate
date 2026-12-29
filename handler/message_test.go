@@ -545,7 +545,7 @@ func TestSaveHandler_MessageSizeEdgeCases(t *testing.T) {
 			saveReq := webModels.SaveRequest{
 				Message:           make([]byte, tt.messageSize),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              testHash("size-test-hash"),
+				Hash:              testHash(tt.name),
 				PublicKey:         make([]byte, 32),
 			}
 
@@ -656,4 +656,32 @@ func TestHandlers_InvalidHash(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestSaveHandler_DoesNotOverwrite(t *testing.T) {
+	conf := &config.Configuration{DefaultDurationTime: time.Hour}
+	db := mock.StorageMock()
+	keys, err := crypt.NewKeys(db, conf, rsa.NewMockAlgorithm(), true)
+	require.NoError(t, err)
+	h := Save(app.NewApp(db, conf, keys))
+
+	save := func(message string) int {
+		body, err := json.Marshal(webModels.SaveRequest{
+			Message:           []byte(message),
+			TransmissionNonce: make([]byte, 24),
+			Hash:              testHash("same"),
+			PublicKey:         make([]byte, 32),
+		})
+		require.NoError(t, err)
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/save", bytes.NewReader(body)))
+		return rr.Code
+	}
+
+	assert.Equal(t, http.StatusOK, save("original"))
+	assert.Equal(t, http.StatusConflict, save("replaced"))
+
+	saved, err := db.ReadMessage(context.Background(), url.PathEscape(testHash("same")), 10)
+	require.NoError(t, err)
+	assert.Equal(t, "original", string(saved.Txt))
 }

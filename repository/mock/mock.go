@@ -26,6 +26,9 @@ func (d *MockDB) SaveMessage(ctx context.Context, data model.MessageModel) error
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
+	if _, ok := d.messageStore[data.Key()]; ok {
+		return model.ErrMessageExists
+	}
 	d.messageStore[data.Key()] = data
 	acceptLanguage := ctx.Value("Accept-Language")
 	slog.Info("message saved", logs.Key, data.Key(), logs.AcceptedLang, acceptLanguage)

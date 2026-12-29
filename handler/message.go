@@ -6,6 +6,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -18,6 +19,7 @@ import (
 	"obliviate/config"
 	"obliviate/handler/webModels"
 	"obliviate/i18n"
+	"obliviate/repository/model"
 )
 
 const (
@@ -116,6 +118,10 @@ func Save(app *app.App) http.HandlerFunc {
 			ctx := context.WithValue(ctx, config.AcceptLanguage, r.Header.Get("Accept-Language"))
 			ctx = context.WithValue(ctx, config.CountryCode, countryCode(r))
 			err = app.ProcessSave(ctx, data)
+			if errors.Is(err, model.ErrMessageExists) {
+				finishRequestWithWarn(ctx, w, "Message already exists", http.StatusConflict, app.Config.ProdEnv)
+				return
+			}
 			if err != nil {
 				finishRequestWithErr(ctx, w, fmt.Sprintf("Cannot process input message, err: %v", err), http.StatusBadRequest, app.Config.ProdEnv)
 				return
