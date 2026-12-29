@@ -3,6 +3,8 @@ package handler
 import (
 	"cmp"
 	"context"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -68,6 +70,16 @@ func countryCode(r *http.Request) string {
 	return cmp.Or(r.Header.Get("CF-IPCountry"), r.Header.Get("X-Country"))
 }
 
+// validHash reports whether hash is what the frontend sends: the padded base64 of a 64-byte SHA-512. The length is
+// checked first, because the decoder skips new lines and would accept input of any size.
+func validHash(hash string) bool {
+	if len(hash) != base64.StdEncoding.EncodedLen(sha512.Size) {
+		return false
+	}
+	decoded, err := base64.StdEncoding.DecodeString(hash)
+	return err == nil && len(decoded) == sha512.Size
+}
+
 func Save(app *app.App) http.HandlerFunc {
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +104,8 @@ func Save(app *app.App) http.HandlerFunc {
 			finishRequestWithErr(ctx, w, "TransmissionNonce is empty", http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.Hash) == 0:
 			finishRequestWithErr(ctx, w, "Hash is empty", http.StatusBadRequest, app.Config.ProdEnv)
+		case !validHash(data.Hash):
+			finishRequestWithErr(ctx, w, "Hash is not valid", http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.TransmissionNonce) != 24:
 			finishRequestWithErr(ctx, w, "TransmissionNonce length is wrong !=24", http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.PublicKey) != 32:
@@ -133,6 +147,8 @@ func Read(app *app.App) http.HandlerFunc {
 			finishRequestWithErr(ctx, w, jsonErrMsg, http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.Hash) == 0:
 			finishRequestWithErr(ctx, w, "Hash not found", http.StatusBadRequest, app.Config.ProdEnv)
+		case !validHash(data.Hash):
+			finishRequestWithErr(ctx, w, "Hash is not valid", http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.PublicKey) == 0:
 			finishRequestWithErr(ctx, w, "PublicKey not found", http.StatusBadRequest, app.Config.ProdEnv)
 		case len(data.PublicKey) != 32:
@@ -179,6 +195,11 @@ func Delete(app *app.App) http.HandlerFunc {
 		}
 		if len(data.Hash) == 0 {
 			finishRequestWithErr(ctx, w, "Hash is empty", http.StatusBadRequest, app.Config.ProdEnv)
+			return
+		}
+
+		if !validHash(data.Hash) {
+			finishRequestWithErr(ctx, w, "Hash is not valid", http.StatusBadRequest, app.Config.ProdEnv)
 			return
 		}
 

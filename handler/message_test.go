@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +70,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte{},
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -79,7 +81,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           make([]byte, 256*1024*4+1), // 1 byte over limit
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -90,7 +92,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: []byte{},
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -112,7 +114,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 20), // Wrong length
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -123,7 +125,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 30), // Wrong length
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -134,7 +136,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 				CostFactor:        costFactor - 2,
 			},
@@ -146,7 +148,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "test-hash",
+				Hash:              testHash("test-hash"),
 				PublicKey:         make([]byte, 32),
 				CostFactor:        costFactor + 2,
 			},
@@ -158,7 +160,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "cost-factor-minus-one",
+				Hash:              testHash("cost-factor-minus-one"),
 				PublicKey:         make([]byte, 32),
 				CostFactor:        costFactor - 1,
 			},
@@ -170,7 +172,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("test message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "cost-factor-plus-one",
+				Hash:              testHash("cost-factor-plus-one"),
 				PublicKey:         make([]byte, 32),
 				CostFactor:        costFactor + 1,
 			},
@@ -182,7 +184,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("valid encrypted message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "valid-hash-no-password",
+				Hash:              testHash("valid-hash-no-password"),
 				PublicKey:         make([]byte, 32),
 			},
 			expectedStatus: http.StatusOK,
@@ -193,7 +195,7 @@ func TestSaveHandler_Validation(t *testing.T) {
 			body: webModels.SaveRequest{
 				Message:           []byte("valid encrypted message"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "valid-hash",
+				Hash:              testHash("valid-hash"),
 				PublicKey:         make([]byte, 32),
 				Time:              100,
 				CostFactor:        15,
@@ -275,7 +277,7 @@ func TestReadHandler_Validation(t *testing.T) {
 		{
 			name: "empty PublicKey",
 			body: webModels.ReadRequest{
-				Hash:      "test-hash",
+				Hash:      testHash("test-hash"),
 				PublicKey: []byte{},
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -284,7 +286,7 @@ func TestReadHandler_Validation(t *testing.T) {
 		{
 			name: "wrong PublicKey length",
 			body: webModels.ReadRequest{
-				Hash:      "test-hash",
+				Hash:      testHash("test-hash"),
 				PublicKey: make([]byte, 30), // Wrong length
 			},
 			expectedStatus: http.StatusBadRequest,
@@ -293,7 +295,7 @@ func TestReadHandler_Validation(t *testing.T) {
 		{
 			name: "message not found",
 			body: webModels.ReadRequest{
-				Hash:      "non-existent-hash",
+				Hash:      testHash("non-existent-hash"),
 				PublicKey: make([]byte, 32),
 			},
 			expectedStatus: http.StatusNotFound,
@@ -355,7 +357,7 @@ func TestDeleteHandler_Validation(t *testing.T) {
 		{
 			name: "valid request",
 			body: webModels.DeleteRequest{
-				Hash: "test-hash-to-delete",
+				Hash: testHash("test-hash-to-delete"),
 			},
 			expectedStatus: http.StatusOK,
 		},
@@ -419,7 +421,7 @@ func TestRead_ClientPasswordFlagIgnored(t *testing.T) {
 	saveBody, _ := json.Marshal(webModels.SaveRequest{
 		Message:           box.Seal(nil, []byte("read once"), &transmissionNonce, appKeys.PublicKey, browserPrivateKey),
 		TransmissionNonce: transmissionNonce[:],
-		Hash:              "password-flag-hash",
+		Hash:              testHash("password-flag-hash"),
 		PublicKey:         browserPublicKey[:],
 	})
 	saveRR := httptest.NewRecorder()
@@ -427,7 +429,7 @@ func TestRead_ClientPasswordFlagIgnored(t *testing.T) {
 	require.Equal(t, http.StatusOK, saveRR.Code)
 
 	// the request an old client (or an attacker) sends for a password-protected message
-	readBody := `{"hash":"password-flag-hash","publicKey":"` +
+	readBody := `{"hash":"` + testHash("password-flag-hash") + `","publicKey":"` +
 		base64.StdEncoding.EncodeToString(browserPublicKey[:]) + `","password":true}`
 
 	readRR := httptest.NewRecorder()
@@ -447,7 +449,7 @@ func TestSaveAndReadIntegration(t *testing.T) {
 	require.NoError(t, err)
 
 	testMessage := []byte("Integration test message")
-	messageHash := "integration-test-hash"
+	messageHash := testHash("integration-test-hash")
 
 	// Generate a random nonce for transmission
 	var transmissionNonce [24]byte
@@ -543,7 +545,7 @@ func TestSaveHandler_MessageSizeEdgeCases(t *testing.T) {
 			saveReq := webModels.SaveRequest{
 				Message:           make([]byte, tt.messageSize),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "size-test-hash",
+				Hash:              testHash("size-test-hash"),
 				PublicKey:         make([]byte, 32),
 			}
 
@@ -600,7 +602,7 @@ func TestSaveHandler_Country(t *testing.T) {
 			body, err := json.Marshal(webModels.SaveRequest{
 				Message:           []byte("x"),
 				TransmissionNonce: make([]byte, 24),
-				Hash:              "country",
+				Hash:              testHash("country"),
 				PublicKey:         make([]byte, 32),
 			})
 			require.NoError(t, err)
@@ -613,9 +615,45 @@ func TestSaveHandler_Country(t *testing.T) {
 			Save(app.NewApp(db, conf, keys)).ServeHTTP(rr, req)
 			require.Equal(t, http.StatusOK, rr.Code)
 
-			saved, err := db.ReadMessage(context.Background(), "country", 10)
+			saved, err := db.ReadMessage(context.Background(), url.PathEscape(testHash("country")), 10)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, saved.Country)
 		})
+	}
+}
+
+// testHash returns a hash in the format sent by the frontend.
+func testHash(name string) string {
+	sum := sha512.Sum512([]byte(name))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+func TestHandlers_InvalidHash(t *testing.T) {
+	testApp, _ := setupTestApp(t)
+	valid := testHash("x")
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	nonce := base64.StdEncoding.EncodeToString(make([]byte, 24))
+
+	hashes := map[string]string{
+		"plain text":              "test-hash",
+		"too short":               base64.StdEncoding.EncodeToString(make([]byte, 63)),
+		"too long":                base64.StdEncoding.EncodeToString(make([]byte, 67)),
+		"not base64":              strings.Repeat("!", len(valid)),
+		"URL-safe alphabet":       strings.Repeat("_", 86) + "==",
+		"new lines at end":        valid + strings.Repeat("\n", 100),
+		"new lines, right length": valid[:80] + strings.Repeat("\n", 8),
+	}
+	handlers := map[string]http.HandlerFunc{"save": Save(testApp), "read": Read(testApp), "delete": Delete(testApp)}
+
+	for handlerName, h := range handlers {
+		for name, hash := range hashes {
+			t.Run(handlerName+"/"+name, func(t *testing.T) {
+				body, err := json.Marshal(map[string]string{"hash": hash, "message": "eA==", "nonce": nonce, "publicKey": key})
+				require.NoError(t, err)
+				rr := httptest.NewRecorder()
+				h.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body)))
+				assert.Equal(t, http.StatusBadRequest, rr.Code)
+			})
+		}
 	}
 }

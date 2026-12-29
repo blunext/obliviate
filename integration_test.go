@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha512"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -84,7 +86,7 @@ func TestEndToEnd_MessageLifecycle(t *testing.T) {
 	// We want just the ciphertext for the Message field, as Nonce is sent separately.
 	encryptedMessage := box.Seal(nil, originalMessage, &nonce, serverKeys.PublicKey, senderPriv)
 
-	hash := "integration-lifecycle-hash"
+	hash := testHash("integration-lifecycle-hash")
 
 	saveReq := webModels.SaveRequest{
 		Message:           encryptedMessage,
@@ -158,7 +160,7 @@ func TestEndToEnd_MessageLifecycle(t *testing.T) {
 func TestEndToEnd_Expiration(t *testing.T) {
 	appInstance, router, _ := setupIntegrationApp(t)
 
-	hash := "integration-expiration-hash"
+	hash := testHash("integration-expiration-hash")
 	senderPub, _, _ := box.GenerateKey(rand.Reader)
 
 	// 1. Save with short TTL?
@@ -217,4 +219,10 @@ func TestEndToEnd_Expiration(t *testing.T) {
 	router.ServeHTTP(wRead, reqRead)
 
 	assert.Equal(t, http.StatusNotFound, wRead.Code, "Expired message should be deleted")
+}
+
+// testHash returns a hash in the format sent by the frontend.
+func testHash(name string) string {
+	sum := sha512.Sum512([]byte(name))
+	return base64.StdEncoding.EncodeToString(sum[:])
 }

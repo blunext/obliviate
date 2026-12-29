@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -144,9 +144,8 @@ func makePost(t *testing.T, jsonMessage []byte, handler http.Handler) (int, stri
 	return r.Code, r.Body.String()
 }
 
+// makeHash returns the message ID as the frontend computes it: base64 of the SHA-512 of the nonce.
 func makeHash(in [24]byte) string {
-	h := sha1.New()
-	h.Write(in[:])
-	bs := h.Sum(nil)
-	return fmt.Sprintf("%x", bs)
+	sum := sha512.Sum512(in[:])
+	return base64.StdEncoding.EncodeToString(sum[:])
 }

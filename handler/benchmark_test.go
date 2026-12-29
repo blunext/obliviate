@@ -43,7 +43,7 @@ func BenchmarkSaveHandler(b *testing.B) {
 	reqBody := webModels.SaveRequest{
 		Message:           message,
 		TransmissionNonce: make([]byte, 24),
-		Hash:              "bench-hash",
+		Hash:              testHash("bench-hash"),
 		PublicKey:         senderPub[:],
 		Time:              100,
 		CostFactor:        15,
@@ -92,13 +92,13 @@ func BenchmarkReadHandler(b *testing.B) {
 	saveReq := webModels.SaveRequest{
 		Message:           encryptedMsg,
 		TransmissionNonce: nonce[:],
-		Hash:              "bench-read-hash",
+		Hash:              testHash("bench-read-hash"),
 		PublicKey:         senderPub[:],
 	}
 	saveBody, _ := json.Marshal(saveReq)
 
 	readReq := webModels.ReadRequest{
-		Hash:      "bench-read-hash",
+		Hash:      testHash("bench-read-hash"),
 		PublicKey: recipientPub[:],
 	}
 	readBody, _ := json.Marshal(readReq)
