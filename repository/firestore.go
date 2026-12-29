@@ -82,7 +82,8 @@ func NewConnection(ctx context.Context, firestoreCredentialFile, projectID, pref
 	return &d, nil
 }
 
-// SaveMessage stores a new message. It never overwrites, so a link holder cannot replace the content.
+// SaveMessage stores a new message and never overwrites a stored one. A key is free again once its message is read or
+// deleted, so a link holder can still do that first and then save other content; this is an accepted risk.
 func (d *db) SaveMessage(ctx context.Context, data model.MessageModel) error {
 	_, err := d.client.Collection(d.messageCollection.coll).Doc(data.Key()).Create(ctx, data.Message)
 	if status.Code(err) == codes.AlreadyExists {
