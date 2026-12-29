@@ -1,13 +1,13 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"cloud.google.com/go/firestore"
-	firebase "firebase.google.com/go"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 	"google.golang.org/grpc/codes"
@@ -43,21 +43,14 @@ type db struct {
 }
 
 func NewConnection(ctx context.Context, firestoreCredentialFile, projectID, prefix string, prodEnv bool) (*db, error) {
-	var err error
-	var app *firebase.App
-
-	if prodEnv {
-		conf := &firebase.Config{ProjectID: projectID}
-		app, err = firebase.NewApp(ctx, conf)
-	} else {
-		sa := option.WithAuthCredentialsFile(option.ServiceAccount, firestoreCredentialFile)
-		app, err = firebase.NewApp(ctx, nil, sa)
+	var opts []option.ClientOption
+	if !prodEnv {
+		projectID = "" // taken from the credentials file
+		opts = append(opts, option.WithAuthCredentialsFile(option.ServiceAccount, firestoreCredentialFile))
 	}
 
-	if err != nil {
-		return nil, fmt.Errorf("cannot create firebase app: %v", err)
-	}
-	client, err := app.Firestore(ctx)
+	// without a project ID the client takes it from the credentials
+	client, err := firestore.NewClient(ctx, cmp.Or(projectID, firestore.DetectProjectID), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create firestore client: %v", err)
 	}

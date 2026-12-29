@@ -22,7 +22,7 @@ import (
 
 const testCollection = "projects/test/databases/(default)/documents/messages/"
 
-// fakeFirestore answers only the calls used by deletions.
+// fakeFirestore answers only the calls used by the tests.
 type fakeFirestore struct {
 	pb.UnimplementedFirestoreServer
 	expired   []string // ids returned by the query
@@ -30,6 +30,7 @@ type fakeFirestore struct {
 	failing   string   // id whose bulk deletion is refused
 	commitErr error    // returned for a single deletion
 	deleted   []string // ids of deleted messages
+	read      []string // full names of documents read by name
 }
 
 func (f *fakeFirestore) RunQuery(_ *pb.RunQueryRequest, stream pb.Firestore_RunQueryServer) error {
@@ -74,7 +75,26 @@ func (f *fakeFirestore) Commit(_ context.Context, req *pb.CommitRequest) (*pb.Co
 	return resp, nil
 }
 
-func newTestDB(t *testing.T, fake *fakeFirestore) *db {
+// BatchGetDocuments reports every document as existing.
+func (f *fakeFirestore) BatchGetDocuments(req *pb.BatchGetDocumentsRequest, stream pb.Firestore_BatchGetDocumentsServer) error {
+	for _, name := range req.Documents {
+		f.read = append(f.read, name)
+		now := timestamppb.Now()
+		err := stream.Send(&pb.BatchGetDocumentsResponse{
+			ReadTime: now,
+			Result: &pb.BatchGetDocumentsResponse_Found{
+				Found: &pb.Document{Name: name, CreateTime: now, UpdateTime: now},
+			},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// startFake serves fake on a local port and returns its address.
+func startFake(t *testing.T, fake *fakeFirestore) string {
 	t.Helper()
 
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
@@ -83,9 +103,14 @@ func newTestDB(t *testing.T, fake *fakeFirestore) *db {
 	pb.RegisterFirestoreServer(srv, fake)
 	go srv.Serve(lis) //nolint:errcheck
 	t.Cleanup(srv.Stop)
+	return lis.Addr().String()
+}
+
+func newTestDB(t *testing.T, fake *fakeFirestore) *db {
+	t.Helper()
 
 	client, err := firestore.NewClient(t.Context(), "test",
-		option.WithEndpoint(lis.Addr().String()),
+		option.WithEndpoint(startFake(t, fake)),
 		option.WithoutAuthentication(),
 		option.WithGRPCDialOption(grpc.WithTransportCredentials(insecure.NewCredentials())))
 	require.NoError(t, err)
@@ -101,6 +126,18 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	return &buf
+}
+
+func TestNewConnection(t *testing.T) {
+	fake := &fakeFirestore{}
+	t.Setenv("FIRESTORE_EMULATOR_HOST", startFake(t, fake))
+
+	conn, err := NewConnection(t.Context(), "", "my-project", "test_", true)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.client.Close() }) //nolint:errcheck
+
+	require.NotEmpty(t, fake.read)
+	assert.True(t, strings.HasPrefix(fake.read[0], "projects/my-project/databases/(default)/documents/test_stats/"), fake.read[0])
 }
 
 func TestDeleteMessage(t *testing.T) {
