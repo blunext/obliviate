@@ -7,6 +7,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -403,6 +404,38 @@ func TestExpiredHandler(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rr.Code)
 		assert.Equal(t, "[]", rr.Body.String())
 	})
+}
+
+// failingDeleteDB is a database whose deletions fail.
+type failingDeleteDB struct {
+	*mock.MockDB
+}
+
+func (failingDeleteDB) DeleteMessage(context.Context, string) error {
+	return errors.New("database unavailable")
+}
+
+func (failingDeleteDB) DeleteBeforeNow(context.Context) error {
+	return errors.New("database unavailable")
+}
+
+// TestDelete_DatabaseError checks that a failed deletion is not reported as a success: the frontend repeats the
+// request only after an error.
+func TestDelete_DatabaseError(t *testing.T) {
+	validApp, keys := setupTestApp(t)
+	failingApp := app.NewApp(failingDeleteDB{mock.StorageMock()}, validApp.Config, keys)
+
+	body, err := json.Marshal(webModels.DeleteRequest{Hash: testHash("not-deleted")})
+	require.NoError(t, err)
+
+	rr := httptest.NewRecorder()
+	Delete(failingApp).ServeHTTP(rr, httptest.NewRequest("DELETE", "/delete", bytes.NewReader(body)))
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	assert.Empty(t, rr.Body.String(), "the database error must not be sent to the client")
+
+	rr = httptest.NewRecorder()
+	Expired(failingApp).ServeHTTP(rr, httptest.NewRequest("DELETE", "/expired", nil))
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 }
 
 // TestSaveAndReadIntegration tests successful save and read flow

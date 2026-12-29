@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -443,7 +444,8 @@ func TestProcessDelete(t *testing.T) {
 	require.NoError(t, err)
 
 	// Delete the message
-	testApp.ProcessDelete(context.Background(), testHash)
+	err = testApp.ProcessDelete(context.Background(), testHash)
+	require.NoError(t, err)
 
 	// Try to read - should return nil
 	recipientPubKey, _, err := box.GenerateKey(rand.Reader)
@@ -482,10 +484,27 @@ func TestProcessDelete_WithSpecialChars(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Should not panic
-			testApp.ProcessDelete(context.Background(), tt.hash)
+			assert.NoError(t, testApp.ProcessDelete(context.Background(), tt.hash))
 		})
 	}
+}
+
+// failingDeleteDB is a database whose deletions fail.
+type failingDeleteDB struct {
+	*mock.MockDB
+	err error
+}
+
+func (d failingDeleteDB) DeleteMessage(context.Context, string) error { return d.err }
+func (d failingDeleteDB) DeleteBeforeNow(context.Context) error       { return d.err }
+
+func TestProcessDelete_DatabaseError(t *testing.T) {
+	setupTest(t)
+	dbErr := errors.New("database unavailable")
+	failingApp := NewApp(failingDeleteDB{mock.StorageMock(), dbErr}, testConf, testKeys)
+
+	assert.ErrorIs(t, failingApp.ProcessDelete(context.Background(), "hash"), dbErr)
+	assert.ErrorIs(t, failingApp.ProcessDeleteExpired(context.Background()), dbErr)
 }
 
 func TestProcessDeleteExpired(t *testing.T) {

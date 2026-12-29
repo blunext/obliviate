@@ -59,11 +59,12 @@ func (d *MockDB) ReadMessage(ctx context.Context, key string, maxReads int) (mod
 	}
 }
 
-func (d *MockDB) DeleteMessage(ctx context.Context, key string) {
+func (d *MockDB) DeleteMessage(ctx context.Context, key string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	delete(d.messageStore, key)
+	return nil
 }
 
 func (d *MockDB) DeleteBeforeNow(ctx context.Context) error {

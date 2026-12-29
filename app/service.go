@@ -90,14 +90,17 @@ func (s *App) ProcessRead(ctx context.Context, request webModels.ReadRequest) ([
 	return encrypted, data.CostFactor, nil
 }
 
-func (s *App) ProcessDelete(ctx context.Context, hash string) {
+func (s *App) ProcessDelete(ctx context.Context, hash string) error {
 	hashEncoded := url.PathEscape(hash)
-	s.db.DeleteMessage(ctx, hashEncoded)
+	if err := s.db.DeleteMessage(ctx, hashEncoded); err != nil {
+		return fmt.Errorf("cannot delete message, err: %w", err)
+	}
+	return nil
 }
 
 func (s *App) ProcessDeleteExpired(ctx context.Context) error {
 	if err := s.db.DeleteBeforeNow(ctx); err != nil {
-		return fmt.Errorf("delete expired error: %v", err)
+		return fmt.Errorf("delete expired error: %w", err)
 	}
 	slog.InfoContext(ctx, "Delete expired, done")
 	return nil

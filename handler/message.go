@@ -209,7 +209,11 @@ func Delete(app *app.App) http.HandlerFunc {
 			return
 		}
 
-		app.ProcessDelete(r.Context(), data.Hash)
+		if err := app.ProcessDelete(ctx, data.Hash); err != nil {
+			// the frontend repeats the request after an error
+			finishRequestWithErr(ctx, w, fmt.Sprintf("Cannot process delete message, err: %v", err), http.StatusInternalServerError, app.Config.ProdEnv)
+			return
+		}
 
 		setStatusAndHeader(w, http.StatusOK, app.Config.ProdEnv)
 		//nolint:errcheck

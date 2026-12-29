@@ -23,7 +23,7 @@ const counterShards = 5
 type DataBase interface {
 	SaveMessage(ctx context.Context, data model.MessageModel) error
 	ReadMessage(ctx context.Context, key string, maxReads int) (model.MessageType, error)
-	DeleteMessage(context.Context, string)
+	DeleteMessage(context.Context, string) error
 	DeleteBeforeNow(context.Context) error
 	SaveEncryptedKeys(context.Context, []byte) error
 	GetEncryptedKeys(context.Context) ([]byte, error)
@@ -148,36 +148,61 @@ func (d *db) ReadMessage(ctx context.Context, key string, maxReads int) (model.M
 	return result, nil
 }
 
-func (d *db) DeleteMessage(ctx context.Context, key string) {
+func (d *db) DeleteMessage(ctx context.Context, key string) error {
 	_, err := d.client.Collection(d.messageCollection.coll).Doc(key).Delete(ctx)
 	if err != nil {
-		slog.ErrorContext(ctx, "cannot remove doc", logs.Key, key)
+		return fmt.Errorf("error while deleting key: %s, err: %w", key, err)
 	}
+	return nil
 }
 
+// DeleteBeforeNow deletes the expired messages. A failure does not stop the others from being deleted; it is reported
+// in the returned error, and the next call tries the remaining messages again.
 func (d *db) DeleteBeforeNow(ctx context.Context) error {
 	// https://firebase.google.com/docs/firestore/manage-data/delete-data#go
-	numDeleted := 0
 	iter := d.client.Collection(d.messageCollection.coll).Where("valid", "<", time.Now()).Documents(ctx)
+	defer iter.Stop()
 	bulkWriter := d.client.BulkWriter(ctx)
+
+	var jobs []*firestore.BulkWriterJob
+	var errs []error
 	for {
 		doc, err := iter.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
-			return fmt.Errorf("failed to iterate: %v", err)
+			errs = append(errs, fmt.Errorf("failed to iterate: %w", err))
+			break
 		}
-		_, _ = bulkWriter.Delete(doc.Ref)
+		job, err := bulkWriter.Delete(doc.Ref)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("cannot queue the deletion: %w", err))
+			continue
+		}
+		jobs = append(jobs, job)
+	}
+	bulkWriter.End()
+
+	// the writer reports the outcome of each deletion only in its job
+	numDeleted := 0
+	for _, job := range jobs {
+		if _, err := job.Results(); err != nil {
+			errs = append(errs, fmt.Errorf("cannot delete: %w", err))
+			continue
+		}
 		numDeleted++
 	}
-	if numDeleted == 0 {
+
+	if numDeleted == 0 && len(errs) == 0 {
 		slog.WarnContext(ctx, "Nothing to delete")
-		bulkWriter.End()
 		return nil
 	}
-	bulkWriter.Flush()
 	slog.InfoContext(ctx, fmt.Sprintf("Deleted %d documents", numDeleted), logs.NumDeleted, numDeleted)
+	if len(errs) > 0 {
+		// only the first error, because an outage gives the same one for every message
+		return fmt.Errorf("%d errors while deleting expired messages, first: %w", len(errs), errs[0])
+	}
 	return nil
 }
 
