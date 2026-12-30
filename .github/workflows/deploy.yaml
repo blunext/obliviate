@@ -78,6 +78,9 @@ jobs:
   deploy:
     needs: [prepare, test]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to sign in to Google Cloud without a stored key
     env:
       SERVICE_NAME: ${{ needs.prepare.outputs.service_name }}
       ENV_NAME: ${{ needs.prepare.outputs.env_name }}
@@ -85,7 +88,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.COMMIT_SHA }}
 
@@ -98,12 +101,14 @@ jobs:
           echo "🔄 Event: ${{ github.event_name }}"
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          # Google trusts only this repository and its main and development branches
+          workload_identity_provider: projects/98023238766/locations/global/workloadIdentityPools/github/providers/obliviate-repo
+          service_account: github-actions-deployer@obliviate.iam.gserviceaccount.com
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
