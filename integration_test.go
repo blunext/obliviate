@@ -43,6 +43,20 @@ func TestSecurityHeaders(t *testing.T) {
 	assert.Equal(t, "same-origin", rr.Header().Get("Cross-Origin-Opener-Policy"))
 }
 
+// TestServerTimeouts checks that the timeouts are set and that a slow link can still send a large message.
+func TestServerTimeouts(t *testing.T) {
+	srv := newServer(":0", http.NotFoundHandler())
+
+	const largeBody = 350_000   // bytes; the largest request seen in production in a month
+	const slowLink = 50_000 / 8 // bytes per second at 50 kbit/s
+	assert.Greater(t, srv.ReadTimeout, largeBody/slowLink*time.Second)
+	assert.Greater(t, srv.WriteTimeout, srv.ReadTimeout, "the write timeout includes reading the body")
+
+	assert.Positive(t, srv.ReadHeaderTimeout)
+	assert.Less(t, srv.ReadHeaderTimeout, srv.ReadTimeout)
+	assert.Positive(t, srv.IdleTimeout)
+}
+
 func setupIntegrationApp(t *testing.T) (*app.App, *http.ServeMux, *crypt.Keys) {
 	conf := &config.Configuration{
 		DefaultDurationTime: time.Hour * 24 * 7,

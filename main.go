@@ -25,6 +25,15 @@ import (
 
 const (
 	messageDurationTime = time.Hour * 24 * 7 * 4
+
+	// The timeouts release stalled connections, but leave time for sending a message on a slow link.
+	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 60 * time.Second // the whole request; 350KB needs ~47 kbit/s, the maximum of ~1.5MB ~210 kbit/s
+	// writeTimeout is counted from the end of the request headers, so it includes reading the body
+	writeTimeout = readTimeout + 15*time.Second
+	// idleTimeout is longer than the 10 minutes for which Google's load balancers keep idle connections, so that the
+	// server does not close a connection that is just being reused
+	idleTimeout = 620 * time.Second
 )
 
 //go:embed variables.json
@@ -99,10 +108,21 @@ func main() {
 	}
 
 	slog.Info("Service ready")
-	err = http.ListenAndServe(fmt.Sprintf(":%s", port), finalHandler)
+	err = newServer(fmt.Sprintf(":%s", port), finalHandler).ListenAndServe()
 	if err != nil {
 		slog.Error("Error ListenAndServe", logs.Error, err)
 		os.Exit(1)
+	}
+}
+
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		IdleTimeout:       idleTimeout,
 	}
 }
 
