@@ -97,5 +97,4 @@ behavior.
 - `web/src/routes/Decrypt.svelte` - Message reading (and message-read info on 404)
 - `web/src/routes/ShowMessage.svelte` - Decrypted message
 - `web/src/routes/Commons.js` - API URLs, `post()` helper, scrypt key derivation
-- `web/src/lib/` - Reusable components (ShieldIcon, EyeIcon)
-- Uses zxcvbn-ts for password strength
+- `web/src/lib/` - Reusable components (EyeIcon)

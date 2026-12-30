@@ -26,7 +26,6 @@
 		"@stablelib/base64": "^2.0.3",
 		"@stablelib/utf8": "^2.1.0",
 		"@sveltejs/adapter-static": "^4.0.2",
-		"@zxcvbn-ts/core": "^4.3.0",
 		"bootstrap": "^5.3.9",
 		"clipboard": "^2.0.11",
 		"scrypt-async": "^2.0.1",

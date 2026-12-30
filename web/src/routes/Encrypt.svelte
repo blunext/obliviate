@@ -2,10 +2,8 @@
     import {onMount} from "svelte"
     import nacl from "tweetnacl"
     import * as base64 from '@stablelib/base64'
-    import {ZxcvbnFactory} from '@zxcvbn-ts/core'
     import {CONSTANTS, calculateKeyDerived, post} from './Commons.js'
     import EyeIcon from '#lib/EyeIcon.svelte'
-    import ShieldIcon from '#lib/ShieldIcon.svelte'
 
     export let data = {
         serverPublicKey: /** @type {Uint8Array} */ (new Uint8Array()),
@@ -36,11 +34,7 @@
     export let messagePassword = ""
     let hasPassword = messagePassword !== ""
     let passwordOk = true
-    let passwordScore = 0
     let showPassword = false
-    const zxcvbn = new ZxcvbnFactory()
-    /** @type {ReturnType<typeof setTimeout> | undefined} */
-    let debounceTimer
     let buttonEncode = true
     let encodeSpinner = false
     /** @type {Uint8Array} */
@@ -56,15 +50,6 @@
 
     function onChangePassword() {
         passwordOk = messagePassword !== ""
-        clearTimeout(debounceTimer)
-        if (messagePassword === "") {
-            passwordScore = 0
-            return
-        }
-        debounceTimer = setTimeout(() => {
-            const result = zxcvbn.check(messagePassword)
-            passwordScore = result.score
-        }, 300)
     }
 
     function onPasswordToggle() {
@@ -198,15 +183,11 @@
 <div class="container">
     <div class="row">
         <div class={hasPassword ? "mb-3" : "mb-3 collapse"}>
-            <div class="password-above d-flex justify-content-between align-items-center mb-2">
+            <div class="password-above mb-2">
                 <label class="text-secondary" for="password">{data.password}</label>
-                <ShieldIcon score={messagePassword === "" ? undefined : passwordScore} />
             </div>
             <div class="input-group flex-nowrap">
                 <span class="input-group-text password-inline">{data.password}</span>
-                <span class="input-group-text password-inline">
-                    <ShieldIcon score={messagePassword === "" ? undefined : passwordScore} />
-                </span>
                 <input id="password" type={showPassword ? "text" : "password"}
                        class={passwordOk ? "form-control" : "form-control is-invalid"}
                        placeholder={data.enterPasswordPlaceholder}
