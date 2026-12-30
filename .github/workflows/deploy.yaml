@@ -25,43 +25,67 @@ env:
   REGION: europe-west1
 
 jobs:
-  deploy:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      service_name: ${{ steps.params.outputs.service_name }}
+      env_name: ${{ steps.params.outputs.env_name }}
+      commit_sha: ${{ steps.params.outputs.commit_sha }}
 
     steps:
       - name: Determine deployment parameters
+        id: params
+        # the inputs are passed as variables, so that their content is never run as a part of the script
+        env:
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_COMMIT_SHA: ${{ inputs.commit_sha }}
         run: |
-          # For automatic deployment (push)
-          if [ "${{ github.event_name }}" = "push" ]; then
-            if [ "${{ github.ref_name }}" = "main" ]; then
-              echo "SERVICE_NAME=obliviate" >> $GITHUB_ENV
-              echo "ENV_NAME=PRODUCTION" >> $GITHUB_ENV
-            elif [ "${{ github.ref_name }}" = "development" ]; then
-              echo "SERVICE_NAME=obliviate-test" >> $GITHUB_ENV
-              echo "ENV_NAME=TEST" >> $GITHUB_ENV
-            fi
-            echo "COMMIT_SHA=${{ github.sha }}" >> $GITHUB_ENV
-          
-          # For manual deployment (workflow_dispatch)
-          else
-            if [ "${{ inputs.environment }}" = "production" ]; then
-              echo "SERVICE_NAME=obliviate" >> $GITHUB_ENV
-              echo "ENV_NAME=PRODUCTION" >> $GITHUB_ENV
-            else
-              echo "SERVICE_NAME=obliviate-test" >> $GITHUB_ENV
-              echo "ENV_NAME=TEST" >> $GITHUB_ENV
-            fi
-          
-            # Use provided SHA or take latest
-            if [ -n "${{ inputs.commit_sha }}" ]; then
-              echo "COMMIT_SHA=${{ inputs.commit_sha }}" >> $GITHUB_ENV
-            else
-              echo "COMMIT_SHA=${{ github.sha }}" >> $GITHUB_ENV
-            fi
+          # A push deploys its branch, a manual run deploys the chosen environment
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_NAME:$INPUT_ENVIRONMENT" in
+            push:main:|workflow_dispatch:*:production)
+              service_name=obliviate
+              env_name=PRODUCTION
+              ;;
+            push:development:|workflow_dispatch:*:test)
+              service_name=obliviate-test
+              env_name=TEST
+              ;;
+            *)
+              echo "::error::Unknown deployment target"
+              exit 1
+              ;;
+          esac
+
+          # Use the provided SHA or take the latest
+          commit_sha="${INPUT_COMMIT_SHA:-$GITHUB_SHA}"
+          if ! [[ "$commit_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The commit SHA must have 40 hexadecimal characters"
+            exit 1
           fi
 
+          {
+            echo "service_name=$service_name"
+            echo "env_name=$env_name"
+            echo "commit_sha=$commit_sha"
+          } >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: prepare
+    uses: ./.github/workflows/go-test.yaml
+    with:
+      ref: ${{ needs.prepare.outputs.commit_sha }}
+
+  deploy:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    env:
+      SERVICE_NAME: ${{ needs.prepare.outputs.service_name }}
+      ENV_NAME: ${{ needs.prepare.outputs.env_name }}
+      COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
+
+    steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ env.COMMIT_SHA }}
 
@@ -74,12 +98,12 @@ jobs:
           echo "🔄 Event: ${{ github.event_name }}"
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up Cloud SDK
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2.2.1
 
       - name: Configure Docker for Artifact Registry
         run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
@@ -98,6 +122,7 @@ jobs:
             --region $REGION \
             --project $PROJECT_ID \
             --allow-unauthenticated \
+            --timeout 60 \
             --update-labels "commit-sha=$COMMIT_SHA,deployed-by=${{ github.actor }}"
 
       - name: Show deployment URL
