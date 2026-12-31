@@ -255,6 +255,7 @@
                                placeholder={data.enterPasswordPlaceholder}
                                on:input={updatePassword}
                                bind:value={messagePassword}
+                               disabled={decodeButtonSpinner}
                         />
                         <button class="btn btn-light border text-secondary" type="button" on:click={togglePasswordVisibility}>
                             <EyeIcon show={!showPassword} />
@@ -266,6 +267,7 @@
         <div class="row">
             <div class="col-md mb-2">
                 <button type="button" on:click={decrypt}
+                        disabled={!decodeButton}
                         class="btn btn-danger btn-lg w-100 {decodeButton ? '' : 'disabled'}">
                     <span class="spinner-border spinner-border-sm {decodeButtonSpinner ? '' : 'd-none'}"></span>
                     {data.readMessageButton}

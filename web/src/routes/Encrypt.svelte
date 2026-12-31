@@ -177,6 +177,7 @@
                   rows="4" maxLength="262144"
                   bind:value={message}
                   bind:this={textarea}
+                  disabled={encodeSpinner}
                   on:input={handleInputChange}></textarea>
     </div>
 </div>
@@ -192,6 +193,7 @@
                        class={passwordOk ? "form-control" : "form-control is-invalid"}
                        placeholder={data.enterPasswordPlaceholder}
                        bind:value={messagePassword}
+                       disabled={encodeSpinner}
                        on:input={onChangePassword}/>
                 <button class="btn btn-light border text-secondary" type="button" on:click={togglePasswordVisibility}>
                     <EyeIcon show={!showPassword} />
@@ -202,12 +204,14 @@
     <div class="row">
         <div class="col-md mb-2">
             <button type="button" class="btn btn-success btn-lg w-100"
+                    disabled={encodeSpinner}
                     on:click={onPasswordToggle}>{data.password}
             </button>
         </div>
         <div class="col-md">
             <button type="button"
                     class={buttonEncode ? "btn btn-danger btn-lg w-100" : "btn btn-danger btn-lg w-100 disabled"}
+                    disabled={!buttonEncode}
                     on:click={processEncrypt}>
                 <span class={encodeSpinner ? "spinner-border spinner-border-sm" : "spinner-border spinner-border-sm d-none"}></span>
                 {data.secureButton}

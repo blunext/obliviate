@@ -20,7 +20,7 @@ export const calculateKeyDerived = function (password, salt, logN, callback) {
                 r: 8,
                 p: 1,
                 dkLen: nacl.secretbox.keyLength, // 32
-                interruptStep: 0,
+                interruptStep: 2000, // pauses let the page redraw; the forms are locked in the meantime
                 encoding: 'binary' // hex, base64, binary
             },
             function (res) {

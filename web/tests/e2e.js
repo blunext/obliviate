@@ -220,7 +220,45 @@ async (page) => {
     ok('Przyciski od 768 px: obok siebie', !(await stacked()));
     await c.close(); }
 
-  // 15. security headers and Content Security Policy
+  // 15. slow scrypt: the page keeps redrawing, the form is locked and a second click does nothing
+  { const slow = async p => { const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 }); };
+    // clicks the red button twice and watches the frames until the selector appears
+    const watch = (p, selector) => p.evaluate(selector => new Promise(done => {
+      const button = /** @type {HTMLButtonElement} */ (document.querySelector('button.btn-danger')), start = performance.now();
+      let last = start, longest = 0, frames = 0, state = null;
+      const frame = () => {
+        const now = performance.now();
+        longest = Math.max(longest, now - last); last = now;
+        if (++frames === 3) {
+          const spinner = document.querySelector('.spinner-border');
+          state = { spinner: !!spinner && getComputedStyle(spinner).display !== 'none', open: [...document.querySelectorAll('textarea, #password, button.btn-danger, button.btn-success')].filter(e => !e.matches(':disabled')).length };
+          button.click();
+        }
+        if (document.querySelector(selector)) done({ total: now - start, longest, ...state });
+        else requestAnimationFrame(frame);
+      };
+      button.click();
+      requestAnimationFrame(frame);
+    }), selector);
+    const report = r => `razem ${Math.round(r.total)} ms, najdłuższa przerwa ${Math.round(r.longest)} ms`;
+    const p = await fresh(); let saves = 0; p.on('request', r => { if (r.url().endsWith('/save')) saves++; });
+    await p.goto(BASE); await p.locator('textarea').first().fill('wolny telefon');
+    await p.locator('button.btn-success').click(); await p.locator('#password').fill(pass);
+    await slow(p);
+    const e = await watch(p, '#link');
+    ok('Wolne szyfrowanie: strona się odświeża', e.longest < e.total / 3, report(e));
+    ok('Wolne szyfrowanie: kółko widoczne, formularz zablokowany', e.spinner && e.open === 0);
+    ok('Wolne szyfrowanie: drugie kliknięcie bez skutku', saves === 1, `zapisy: ${saves}`);
+    const link = localize(await p.locator('#link').inputValue()); await p.close();
+    const q = await openLink(link); let reads = 0; q.on('request', r => { if (r.url().endsWith('/read')) reads++; });
+    await q.locator('#password').fill(pass); await slow(q);
+    const d = await watch(q, '.br-line');
+    ok('Wolny odczyt: strona się odświeża', d.longest < d.total / 3, report(d));
+    ok('Wolny odczyt: kółko widoczne, formularz zablokowany', d.spinner && d.open === 0);
+    ok('Wolny odczyt: treść zgodna, jedno pobranie', await shown(q) === 'wolny telefon' && reads === 1, `pobrania: ${reads}`);
+    await q.close(); }
+
+  // 16. security headers and Content Security Policy
   { const headers = (await ctx.request.get(BASE)).headers();
     const csp = headers['content-security-policy'] || '';
     ok('Nagłówki bezpieczeństwa', headers['x-content-type-options'] === 'nosniff' && headers['x-frame-options'] === 'DENY' &&
