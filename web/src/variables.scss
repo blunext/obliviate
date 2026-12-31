@@ -2,4 +2,7 @@
 
 $success: teal;
 
+// dark mode follows the system setting
+$color-mode-type: media-query;
+
 @import "../node_modules/bootstrap/scss/bootstrap";

@@ -25,3 +25,16 @@
         color: transparent;
     }
 }
+
+/* Bootstrap keeps these colors in dark mode: the gray text would be too dark and the eye button too bright */
+@include color-mode(dark) {
+    .text-secondary {
+        color: var(--bs-secondary-color) !important;
+    }
+
+    .btn-light {
+        --bs-btn-bg: var(--bs-tertiary-bg);
+        --bs-btn-hover-bg: var(--bs-secondary-bg);
+        --bs-btn-active-bg: var(--bs-secondary-bg);
+    }
+}
