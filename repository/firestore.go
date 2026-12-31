@@ -62,7 +62,11 @@ func NewConnection(ctx context.Context, firestoreCredentialFile, projectID, pref
 	}
 	slog.InfoContext(ctx, "Firestore connected")
 
-	if !d.counter.counterExists(ctx) {
+	exists, err := d.counter.counterExists(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("cannot check the counters: %w", err)
+	}
+	if !exists {
 		if err := d.counter.initCounter(ctx); err != nil {
 			return nil, fmt.Errorf("cannot initialize the counters: %v", err)
 		}

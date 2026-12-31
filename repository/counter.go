@@ -8,6 +8,8 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"google.golang.org/api/iterator"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Counter is a collection of documents (shards)
@@ -73,7 +75,15 @@ func (c *Counter) getCount(ctx context.Context) (int64, error) {
 	return total, nil
 }
 
-func (c *Counter) counterExists(ctx context.Context) bool {
+// counterExists reports false only when Firestore says that the counter is missing.
+// Any other failure is an error, because the caller resets a missing counter to zero.
+func (c *Counter) counterExists(ctx context.Context) (bool, error) {
 	_, err := c.client.Collection(c.collectionName).Doc("0").Get(ctx)
-	return err == nil
+	if status.Code(err) == codes.NotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("Get: %w", err)
+	}
+	return true, nil
 }

@@ -31,6 +31,9 @@ type fakeFirestore struct {
 	commitErr error    // returned for a single deletion
 	deleted   []string // ids of deleted messages
 	read      []string // full names of documents read by name
+	missing   bool     // documents read by name do not exist
+	readErr   error    // returned when documents are read by name
+	written   []string // full names of created or updated documents
 }
 
 func (f *fakeFirestore) RunQuery(_ *pb.RunQueryRequest, stream pb.Firestore_RunQueryServer) error {
@@ -69,24 +72,33 @@ func (f *fakeFirestore) Commit(_ context.Context, req *pb.CommitRequest) (*pb.Co
 	}
 	resp := &pb.CommitResponse{CommitTime: timestamppb.Now()}
 	for _, w := range req.Writes {
-		f.deleted = append(f.deleted, strings.TrimPrefix(w.GetDelete(), testCollection))
+		if doc := w.GetUpdate(); doc != nil {
+			f.written = append(f.written, doc.Name)
+		} else {
+			f.deleted = append(f.deleted, strings.TrimPrefix(w.GetDelete(), testCollection))
+		}
 		resp.WriteResults = append(resp.WriteResults, &pb.WriteResult{UpdateTime: timestamppb.Now()})
 	}
 	return resp, nil
 }
 
-// BatchGetDocuments reports every document as existing.
+// BatchGetDocuments reports every document as existing, unless missing or readErr is set.
 func (f *fakeFirestore) BatchGetDocuments(req *pb.BatchGetDocumentsRequest, stream pb.Firestore_BatchGetDocumentsServer) error {
+	if f.readErr != nil {
+		return f.readErr
+	}
 	for _, name := range req.Documents {
 		f.read = append(f.read, name)
 		now := timestamppb.Now()
-		err := stream.Send(&pb.BatchGetDocumentsResponse{
-			ReadTime: now,
-			Result: &pb.BatchGetDocumentsResponse_Found{
+		resp := &pb.BatchGetDocumentsResponse{ReadTime: now}
+		if f.missing {
+			resp.Result = &pb.BatchGetDocumentsResponse_Missing{Missing: name}
+		} else {
+			resp.Result = &pb.BatchGetDocumentsResponse_Found{
 				Found: &pb.Document{Name: name, CreateTime: now, UpdateTime: now},
-			},
-		})
-		if err != nil {
+			}
+		}
+		if err := stream.Send(resp); err != nil {
 			return err
 		}
 	}
@@ -138,6 +150,28 @@ func TestNewConnection(t *testing.T) {
 
 	require.NotEmpty(t, fake.read)
 	assert.True(t, strings.HasPrefix(fake.read[0], "projects/my-project/databases/(default)/documents/test_stats/"), fake.read[0])
+	assert.Empty(t, fake.written, "an existing counter must not be reset")
+}
+
+func TestNewConnection_CreatesMissingCounter(t *testing.T) {
+	fake := &fakeFirestore{missing: true}
+	t.Setenv("FIRESTORE_EMULATOR_HOST", startFake(t, fake))
+
+	conn, err := NewConnection(t.Context(), "", "my-project", "test_", true)
+	require.NoError(t, err)
+	t.Cleanup(func() { conn.client.Close() }) //nolint:errcheck
+
+	assert.Len(t, fake.written, counterShards)
+}
+
+func TestNewConnection_ReadErrorKeepsCounter(t *testing.T) {
+	fake := &fakeFirestore{readErr: status.Error(codes.PermissionDenied, "refused")}
+	t.Setenv("FIRESTORE_EMULATOR_HOST", startFake(t, fake))
+
+	_, err := NewConnection(t.Context(), "", "my-project", "test_", true)
+
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.Empty(t, fake.written, "the counter must not be reset")
 }
 
 func TestDeleteMessage(t *testing.T) {
