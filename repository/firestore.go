@@ -225,7 +225,7 @@ func (d *db) GetEncryptedKeys(ctx context.Context) ([]byte, error) {
 	}
 	key := model.Key{}
 	if err := doc.DataTo(&key); err != nil {
-		return nil, fmt.Errorf("error mapping data into key struct: %v\n", err)
+		return nil, fmt.Errorf("error mapping data into key struct: %v", err)
 	}
 	slog.DebugContext(ctx, "encrypted keys fetched from db")
 	return key.Key, nil

@@ -59,9 +59,10 @@ func NewCloudLoggingHandler(logLevel slog.Level) *CloudLoggingHandler {
 	return &CloudLoggingHandler{handler: slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
 		Level: logLevel,
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if a.Key == slog.MessageKey {
+			switch a.Key {
+			case slog.MessageKey:
 				a.Key = "message"
-			} else if a.Key == slog.LevelKey {
+			case slog.LevelKey:
 				a.Key = "severity"
 			}
 			return a

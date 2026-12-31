@@ -36,7 +36,7 @@ func (c *Counter) initCounter(ctx context.Context) error {
 		shard := Shard{0}
 
 		if _, err := colRef.Doc(strconv.Itoa(num)).Set(ctx, shard); err != nil {
-			return fmt.Errorf("Set: %v", err)
+			return fmt.Errorf("cannot set a shard: %v", err)
 		}
 	}
 	return nil
@@ -62,7 +62,7 @@ func (c *Counter) getCount(ctx context.Context) (int64, error) {
 			break
 		}
 		if err != nil {
-			return 0, fmt.Errorf("Next: %v", err)
+			return 0, fmt.Errorf("cannot read the shards: %v", err)
 		}
 
 		vTotal := doc.Data()["Count"]
@@ -83,7 +83,7 @@ func (c *Counter) counterExists(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("Get: %w", err)
+		return false, fmt.Errorf("cannot read the first shard: %w", err)
 	}
 	return true, nil
 }

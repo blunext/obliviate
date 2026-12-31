@@ -52,7 +52,7 @@ func TestSetStatusAndHeader(t *testing.T) {
 			setStatusAndHeader(w, tt.status, tt.prodEnv)
 
 			result := w.Result()
-			defer result.Body.Close()
+			defer result.Body.Close() //nolint:errcheck
 
 			assert.Equal(t, tt.status, result.StatusCode, "status code should match")
 			assert.Equal(t, tt.wantType, result.Header.Get("Content-Type"), "content-type should be application/json")
@@ -224,7 +224,7 @@ func TestFinishRequestWithErr(t *testing.T) {
 			finishRequestWithErr(context.Background(), w, tt.msg, tt.status, tt.prodEnv)
 
 			result := w.Result()
-			defer result.Body.Close()
+			defer result.Body.Close() //nolint:errcheck
 
 			// Verify status code
 			assert.Equal(t, tt.status, result.StatusCode)
@@ -274,7 +274,7 @@ func TestFinishRequestWithWarn(t *testing.T) {
 			finishRequestWithWarn(context.Background(), w, tt.msg, tt.status, tt.prodEnv)
 
 			result := w.Result()
-			defer result.Body.Close()
+			defer result.Body.Close() //nolint:errcheck
 
 			// Verify status code
 			assert.Equal(t, tt.status, result.StatusCode)
@@ -312,7 +312,7 @@ func TestHelpers_Integration(t *testing.T) {
 		require.NoError(t, err)
 
 		result := w.Result()
-		defer result.Body.Close()
+		defer result.Body.Close() //nolint:errcheck
 
 		assert.Equal(t, http.StatusOK, result.StatusCode)
 		assert.Equal(t, "application/json", result.Header.Get("Content-Type"))
@@ -333,7 +333,7 @@ func TestHelpers_Integration(t *testing.T) {
 		finishRequestWithErr(context.Background(), w, "test error", http.StatusBadRequest, false)
 
 		result := w.Result()
-		defer result.Body.Close()
+		defer result.Body.Close() //nolint:errcheck
 
 		assert.Equal(t, http.StatusBadRequest, result.StatusCode)
 		assert.Equal(t, "application/json", result.Header.Get("Content-Type"))

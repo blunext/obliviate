@@ -89,7 +89,7 @@ func Save(app *app.App) http.HandlerFunc {
 		slog.InfoContext(ctx, "Save handler...")
 
 		r.Body = http.MaxBytesReader(w, r.Body, maxSaveBodySize)
-		defer r.Body.Close()
+		defer r.Body.Close() //nolint:errcheck
 		if r.Body == nil {
 			finishRequestWithErr(ctx, w, emptyBody, http.StatusBadRequest, app.Config.ProdEnv)
 			return
@@ -140,7 +140,7 @@ func Read(app *app.App) http.HandlerFunc {
 		slog.InfoContext(ctx, "Read handler")
 
 		r.Body = http.MaxBytesReader(w, r.Body, maxSmallBodySize)
-		defer r.Body.Close()
+		defer r.Body.Close() //nolint:errcheck
 		if r.Body == nil {
 			finishRequestWithErr(ctx, w, emptyBody, http.StatusBadRequest, app.Config.ProdEnv)
 			return
@@ -187,7 +187,7 @@ func Delete(app *app.App) http.HandlerFunc {
 		slog.InfoContext(ctx, "Delete Handler")
 
 		r.Body = http.MaxBytesReader(w, r.Body, maxSmallBodySize)
-		defer r.Body.Close()
+		defer r.Body.Close() //nolint:errcheck
 		if r.Body == nil {
 			finishRequestWithErr(ctx, w, emptyBody, http.StatusBadRequest, app.Config.ProdEnv)
 			return
