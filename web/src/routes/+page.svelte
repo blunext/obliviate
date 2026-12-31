@@ -5,13 +5,14 @@
     import ShowMessage from "./ShowMessage.svelte"
     import {onMount} from 'svelte'
 
-    export let data
+    /** @type {{data: import('./$types').PageData}} */
+    let {data} = $props()
     const parts = {ENCRYPT: 0, LINK: 1, DECRYPT: 2, SHOW: 3}
-    let visible = parts.ENCRYPT
-    let link = ""
+    let visible = $state(parts.ENCRYPT)
+    let link = $state("")
     let hash = ""
-    let message = ""
-    let messagePassword = ""
+    let message = $state("")
+    let messagePassword = $state("")
 
     function showLinkCallback(url = "") {
         // console.log("linkCallback: ", url)

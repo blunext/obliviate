@@ -1,29 +1,6 @@
 <script>
-    export let data = {
-        serverPublicKey: /** @type {Uint8Array} */ (new Uint8Array()),
-        copyLink: "",
-        copyLinkButton: "",
-        decodedMessage: "",
-        decryptNetworkError: "",
-        encryptNetworkError: "",
-        enterTextMessage: "",
-        generalError: "",
-        header: "",
-        info: "",
-        infoHeader: "",
-        linkIsCorrupted: "",
-        messageRead: "",
-        newMessageButton: "",
-        password: "",
-        enterPasswordPlaceholder: "",
-        readMessageButton: "",
-        secureButton: "",
-        title: ""
-    }
-    export let message = ""
-
-    export let newMessageCallback = () => {
-    }
+    /** @type {{data: import('./$types').PageData, message: string, newMessageCallback: () => void}} */
+    let {data, message, newMessageCallback} = $props()
 </script>
 
 <div class="container">
@@ -37,7 +14,7 @@
     <div class="row">
         <div class="col-sm">
             <button type="button" class="btn btn-primary btn-lg w-100"
-                    on:click={newMessageCallback}>{data.newMessageButton}
+                    onclick={newMessageCallback}>{data.newMessageButton}
             </button>
         </div>
     </div>

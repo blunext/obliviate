@@ -256,9 +256,36 @@ async (page) => {
     ok('Wolny odczyt: strona się odświeża', d.longest < d.total / 3, report(d));
     ok('Wolny odczyt: kółko widoczne, formularz zablokowany', d.spinner && d.open === 0);
     ok('Wolny odczyt: treść zgodna, jedno pobranie', await shown(q) === 'wolny telefon' && reads === 1, `pobrania: ${reads}`);
-    await q.close(); }
+    await newBtn(q).click();
+    ok('Nowa wiadomość po odczycie z hasłem: hasło przeniesione', await q.locator('#password').isVisible() && await q.locator('#password').inputValue() === pass);
+    await q.close();
 
-  // 16. security headers and Content Security Policy
+    // leaving the screen during the calculation must not bring the message back or delete it
+    const { p: e3, link: link3 } = await encrypt('przerwany odczyt', pass); await e3.close();
+    const s = await openLink(link3); let deletes = 0; s.on('request', r => { if (r.method() === 'DELETE') deletes++; });
+    await s.locator('#password').fill(pass); await slow(s);
+    const loaded = s.waitForResponse(r => r.url().endsWith('/read'));
+    await s.locator('button.btn-danger').click(); await loaded;
+    await newBtn(s).click(); const left = await s.locator('textarea').count() === 1 && await s.locator('.br-line').count() === 0;
+    await s.waitForTimeout(4500);
+    ok('Wyjście w trakcie liczenia: formularz zostaje, bez usuwania', left && await s.locator('textarea').count() === 1 && await s.locator('.br-line').count() === 0 && deletes === 0, `usunięcia: ${deletes}`);
+    await s.close();
+    const again = await openLink(link3); await again.locator('#password').fill(pass); await again.locator('button.btn-danger').click();
+    ok('Wyjście w trakcie liczenia: notatkę nadal da się odczytać', await shown(again) === 'przerwany odczyt');
+    await again.close(); }
+
+  // 16. copy button (the copy event is cancelled, so the system clipboard stays untouched)
+  { const { p, link } = await encrypt('kopiowanie');
+    await p.evaluate(() => document.addEventListener('copy', e => {
+      const t = /** @type {HTMLTextAreaElement} */ (e.target);
+      document.body.dataset.copied = t.value.substring(t.selectionStart, t.selectionEnd);
+      e.preventDefault();
+    }, true));
+    await p.locator('button.btn-warning').click();
+    ok('Przycisk kopiuje cały link', localize(await p.evaluate(() => document.body.dataset.copied || '')) === link);
+    await p.close(); }
+
+  // 17. security headers and Content Security Policy
   { const headers = (await ctx.request.get(BASE)).headers();
     const csp = headers['content-security-policy'] || '';
     ok('Nagłówki bezpieczeństwa', headers['x-content-type-options'] === 'nosniff' && headers['x-frame-options'] === 'DENY' &&

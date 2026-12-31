@@ -1,46 +1,32 @@
 <script>
+    import {onDestroy} from "svelte"
     import nacl from "tweetnacl"
     import * as base64 from '@stablelib/base64'
     import {CONSTANTS, calculateKeyDerived, post} from './Commons.js'
     import EyeIcon from '#lib/EyeIcon.svelte'
 
-    export let data = {
-        serverPublicKey: /** @type {Uint8Array} */ (new Uint8Array()),
-        copyLink: "",
-        copyLinkButton: "",
-        decodedMessage: "",
-        decryptNetworkError: "",
-        encryptNetworkError: "",
-        enterTextMessage: "",
-        generalError: "",
-        header: "",
-        info: "",
-        infoHeader: "",
-        linkIsCorrupted: "",
-        messageRead: "",
-        newMessageButton: "",
-        password: "",
-        enterPasswordPlaceholder: "",
-        readMessageButton: "",
-        secureButton: "",
-        title: ""
-    }
-    let messageReadInfo = false
+    /** @type {{data: import('./$types').PageData, newMessageCallback: () => void, messageCallback: (message: string, messagePassword: string) => void}} */
+    let {data, newMessageCallback, messageCallback} = $props()
+    let messageReadInfo = $state(false)
 
     const hasPassword = window.location.search.substring(1).length === CONSTANTS.queryIndexWithPassword
-    let messagePasswordOk = true
-    let showPassword = false
-    let decodeButton = true
-    let decodeButtonSpinner = false
+    let messagePasswordOk = $state(true)
+    let showPassword = $state(false)
+    let decodeButton = $state(true)
+    let decodeButtonSpinner = $state(false)
     let loadCypherAction = true
     let urlCryptoData = {urlNonce: /** @type {Uint8Array} */ (new Uint8Array()), hash: ""}
     let salt = new Uint8Array()
     let costFactor = CONSTANTS.costFactor
     let secretKey = new Uint8Array()
     let encodedMessage = new Uint8Array()
-    let cypherLoaded = false
-    let messagePassword = ""
-    let cypherReady = 0
+    let messagePassword = $state("")
+    let destroyed = false
+
+    // the user may leave this screen while the message is loaded or the key is derived
+    onDestroy(() => {
+        destroyed = true
+    })
 
     function decrypt() {
         // console.log("decrypt")
@@ -109,20 +95,15 @@
             // Destroy decrypted data from box (contains salt/secretKey + ciphertext)
             decrypted.fill(0)
 
-            cypherLoaded = true
+            decryptMessage()
         }
-    }
-
-    $: if (cypherLoaded) {
-        decryptMessage()
-    }
-
-    $: if (cypherReady > 0) {
-        decryptCypher()
     }
 
     function decryptMessage() {
         // console.log("decryptMessage")
+        if (destroyed) {
+            return
+        }
         decodeButtonAccessibility(false)
         if (hasPassword) {
             if (messagePassword.length > 0) {
@@ -134,11 +115,14 @@
             }
             return
         }
-        cypherReady++
+        decryptCypher()
 
         function scryptCallback(key, time) { // do nothing with time while decrypt
+            if (destroyed) {
+                return
+            }
             secretKey = key
-            cypherReady++
+            decryptCypher()
         }
     }
 
@@ -219,10 +203,6 @@
         showPassword = !showPassword
     }
 
-    export let newMessageCallback = () => {
-    }
-    export let messageCallback = (message, messagePassword) => {
-    }
 </script>
 
 <div class="container">
@@ -235,7 +215,7 @@
         <div class="row">
             <div class="col-sm">
                 <button type="button" class="btn btn-primary btn-lg w-100"
-                        on:click={newMessageCallback}>{data.newMessageButton}
+                        onclick={newMessageCallback}>{data.newMessageButton}
                 </button>
             </div>
         </div>
@@ -253,11 +233,11 @@
                         <input id="password" type={showPassword ? "text" : "password"}
                                class="form-control {messagePasswordOk ? '' : 'is-invalid'}"
                                placeholder={data.enterPasswordPlaceholder}
-                               on:input={updatePassword}
+                               oninput={updatePassword}
                                bind:value={messagePassword}
                                disabled={decodeButtonSpinner}
                         />
-                        <button class="btn btn-light border text-secondary" type="button" on:click={togglePasswordVisibility}>
+                        <button class="btn btn-light border text-secondary" type="button" onclick={togglePasswordVisibility}>
                             <EyeIcon show={!showPassword} />
                         </button>
                     </div>
@@ -266,7 +246,7 @@
         {/if}
         <div class="row">
             <div class="col-md mb-2">
-                <button type="button" on:click={decrypt}
+                <button type="button" onclick={decrypt}
                         disabled={!decodeButton}
                         class="btn btn-danger btn-lg w-100 {decodeButton ? '' : 'disabled'}">
                     <span class="spinner-border spinner-border-sm {decodeButtonSpinner ? '' : 'd-none'}"></span>
@@ -275,7 +255,7 @@
             </div>
             <div class="col-md">
                 <button type="button" class="btn btn-primary btn-lg w-100"
-                        on:click={newMessageCallback}>{data.newMessageButton}
+                        onclick={newMessageCallback}>{data.newMessageButton}
                 </button>
             </div>
         </div>

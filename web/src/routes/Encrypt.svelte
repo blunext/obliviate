@@ -1,42 +1,22 @@
 <script>
-    import {onMount} from "svelte"
+    import {onMount, untrack} from "svelte"
     import nacl from "tweetnacl"
     import * as base64 from '@stablelib/base64'
     import {CONSTANTS, calculateKeyDerived, post} from './Commons.js'
     import EyeIcon from '#lib/EyeIcon.svelte'
 
-    export let data = {
-        serverPublicKey: /** @type {Uint8Array} */ (new Uint8Array()),
-        copyLink: "",
-        copyLinkButton: "",
-        decodedMessage: "",
-        decryptNetworkError: "",
-        encryptNetworkError: "",
-        enterTextMessage: "",
-        generalError: "",
-        header: "",
-        info: "",
-        infoHeader: "",
-        linkIsCorrupted: "",
-        messageRead: "",
-        newMessageButton: "",
-        password: "",
-        enterPasswordPlaceholder: "",
-        readMessageButton: "",
-        secureButton: "",
-        title: ""
-    }
+    /** @type {{data: import('./$types').PageData, messagePassword?: string, showLinkCallback: (url: string) => void}} */
+    let {data, messagePassword = "", showLinkCallback} = $props()
 
-    let message = ""
-    let messageOk = true
+    let message = $state("")
+    let messageOk = $state(true)
     /** @type {HTMLTextAreaElement} */
     let textarea
-    export let messagePassword = ""
-    let hasPassword = messagePassword !== ""
-    let passwordOk = true
-    let showPassword = false
-    let buttonEncode = true
-    let encodeSpinner = false
+    let hasPassword = $state(untrack(() => messagePassword !== ""))
+    let passwordOk = $state(true)
+    let showPassword = $state(false)
+    let buttonEncode = $state(true)
+    let encodeSpinner = $state(false)
     /** @type {Uint8Array} */
     let secretKey = new Uint8Array()
     /** @type {Uint8Array} */
@@ -163,11 +143,6 @@
             textarea?.focus();
         }, 0);
     })
-
-
-    export let showLinkCallback = (url) => {
-    }
-
 </script>
 
 <p class="text-secondary mb-2">{data.enterTextMessage}</p>
@@ -178,7 +153,7 @@
                   bind:value={message}
                   bind:this={textarea}
                   disabled={encodeSpinner}
-                  on:input={handleInputChange}></textarea>
+                  oninput={handleInputChange}></textarea>
     </div>
 </div>
 <div class="container">
@@ -194,8 +169,8 @@
                        placeholder={data.enterPasswordPlaceholder}
                        bind:value={messagePassword}
                        disabled={encodeSpinner}
-                       on:input={onChangePassword}/>
-                <button class="btn btn-light border text-secondary" type="button" on:click={togglePasswordVisibility}>
+                       oninput={onChangePassword}/>
+                <button class="btn btn-light border text-secondary" type="button" onclick={togglePasswordVisibility}>
                     <EyeIcon show={!showPassword} />
                 </button>
             </div>
@@ -205,14 +180,14 @@
         <div class="col-md mb-2">
             <button type="button" class="btn btn-success btn-lg w-100"
                     disabled={encodeSpinner}
-                    on:click={onPasswordToggle}>{data.password}
+                    onclick={onPasswordToggle}>{data.password}
             </button>
         </div>
         <div class="col-md">
             <button type="button"
                     class={buttonEncode ? "btn btn-danger btn-lg w-100" : "btn btn-danger btn-lg w-100 disabled"}
                     disabled={!buttonEncode}
-                    on:click={processEncrypt}>
+                    onclick={processEncrypt}>
                 <span class={encodeSpinner ? "spinner-border spinner-border-sm" : "spinner-border spinner-border-sm d-none"}></span>
                 {data.secureButton}
             </button>

@@ -1,29 +1,10 @@
 <script>
     import ClipboardJS from 'clipboard'
-    import {onMount, afterUpdate} from "svelte"
+    import {onMount} from "svelte"
 
-    export let data = {
-        serverPublicKey: /** @type {Uint8Array} */ (new Uint8Array()),
-        copyLink: "",
-        copyLinkButton: "",
-        decodedMessage: "",
-        decryptNetworkError: "",
-        encryptNetworkError: "",
-        enterTextMessage: "",
-        generalError: "",
-        header: "",
-        info: "",
-        infoHeader: "",
-        linkIsCorrupted: "",
-        messageRead: "",
-        newMessageButton: "",
-        password: "",
-        enterPasswordPlaceholder: "",
-        readMessageButton: "",
-        secureButton: "",
-        title: ""
-    }
-    export let link = ""
+    /** @type {{data: import('./$types').PageData, link: string, newMessageCallback: () => void}} */
+    let {data, link, newMessageCallback} = $props()
+    /** @type {HTMLTextAreaElement} */
     let textarea
 
     onMount(() => {
@@ -40,14 +21,11 @@
     }
 
     new ClipboardJS('.btn')
-
-    export let newMessageCallback = () => {
-    }
 </script>
 
 <label for="link" class="text-secondary">{data.copyLink}</label>
 <textarea class="form-control mb-3 bg-primary-subtle" id="link"
-          bind:value={link}
+          value={link}
           bind:this={textarea}
           readOnly></textarea>
 
@@ -61,7 +39,7 @@
         </div>
         <div class="col-sm">
             <button type="button" class="btn btn-primary btn-lg w-100"
-                    on:click={newMessageCallback}>{data.newMessageButton}
+                    onclick={newMessageCallback}>{data.newMessageButton}
             </button>
         </div>
     </div>

@@ -1,5 +1,5 @@
 <script>
-    export let show = false
+    let {show = false} = $props()
 </script>
 
 {#if show}
