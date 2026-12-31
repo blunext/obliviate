@@ -44,8 +44,10 @@ behavior.
 
 ### Encryption Flow
 1. **Client**: Message encrypted with NaCl SecretBox. The key is random, or derived from the
-   password with scrypt (only the salt is sent then). The SecretBox nonce goes into the link
-   (`/?<part>#<rest>`) and never reaches the server; `nacl.hash(nonce)` is the message ID.
+   password with scrypt (only the salt is sent then). The SecretBox nonce goes into the link as
+   base64 (`/?<part>#<rest>`): the first 3-4 characters are in the query, so the server gets them
+   when the link is opened; the rest is after `#` and never reaches it. `nacl.hash(nonce)` is the
+   message ID.
 2. **Client→Server**: Key (or salt) + ciphertext sealed with NaCl Box for the server's public key.
 3. **Storage**: The Box is stored as-is in Firestore; messages expire after 4 weeks.
 4. **Read**: Server opens the Box and re-seals it for the reader's ephemeral public key
@@ -84,8 +86,13 @@ behavior.
   `FIRESTORE_CREDENTIAL_FILE`, `OBLIVIATE_PROJECT_ID`
 
 ### Password-Protected Messages
-- Link query part has 4 characters (3 without password); client sends `password: true` in request
-- Server uses `GetMessageWithReadLimit()` - max 10 reads then auto-delete
+- Link query part has 4 characters (3 without password); only the frontend uses this, to know
+  that a password is needed
+- `/save` includes `costFactor` (scrypt) only with a password. On `/read` the server decides by the
+  stored `CostFactor`, not by the request: 0 means no password, so the message is deleted on the
+  first read
+- Otherwise `ReadMessage()` counts the reads: `maxPasswordMessageReads` (10) are allowed, the next
+  attempt deletes the message and returns 404
 - Decryption happens client-side (scrypt + nacl); after success the client calls `DELETE /delete`
 
 ## Frontend Structure
